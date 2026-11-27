@@ -1,0 +1,34 @@
+resources:
+  jobs:
+    grid_intelligence_job:
+      name: grid_intelligence_job
+      parameters:
+        - name: catalogo
+          default: ${var.catalog}
+        - name: schema_bronze
+          default: ${resources.schemas.bronze.name}
+        - name: schema_gold
+          default: ${resources.schemas.gold.name}
+        - name: leitor_pipeline
+          default: ${var.pipeline_run_as}
+      tasks:
+        - task_key: pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.grid_intelligence.id}
+
+        # Depois do pipeline, a cada execucao: um full refresh derruba a mascara.
+        - task_key: governanca_dado_pessoal
+          depends_on:
+            - task_key: pipeline
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/sql/governanca_dado_pessoal.sql
+
+        - task_key: metric_view_continuidade
+          depends_on:
+            - task_key: pipeline
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/sql/metric_view_continuidade.sql

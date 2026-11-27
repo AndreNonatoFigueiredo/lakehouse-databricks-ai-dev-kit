@@ -28,6 +28,12 @@ artifacts:
 variables:
   catalog:
     description: Catalogo do ambiente (grid_dev ou grid_intelligence)
+  warehouse_id:
+    description: SQL warehouse das tasks de SQL do job (databricks warehouses list)
+    default: 3cbd134387a57bb9
+  pipeline_run_as:
+    description: Application id do service principal que roda o pipeline (grid-intelligence-pipeline)
+    default: de71198d-be8c-4ecf-a93d-35b6af6a926b
 
 targets:
   dev:
@@ -41,6 +47,12 @@ targets:
       host: https://dbc-2646986b-b8b3.cloud.databricks.com?w=7474650924434334
     variables:
       catalog: grid_dev
+    # O pipeline roda como service principal: ele precisa ler os SQL na pasta do deploy.
+    permissions:
+      - user_name: ${workspace.current_user.userName}
+        level: CAN_MANAGE
+      - service_principal_name: ${var.pipeline_run_as}
+        level: CAN_VIEW
   prod:
     mode: production
     workspace:
@@ -52,3 +64,5 @@ targets:
     permissions:
       - user_name: andrenf@gmail.com
         level: CAN_MANAGE
+      - service_principal_name: ${var.pipeline_run_as}
+        level: CAN_VIEW

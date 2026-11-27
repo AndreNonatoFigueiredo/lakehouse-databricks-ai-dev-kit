@@ -10,11 +10,23 @@ Declarative Automation Bundle. O contexto de negócio e as regras estão em [.ll
 
 Schemas em ambos: `raw` (com o volume `landing`), `bronze`, `silver`, `gold`.
 
+## O que o bundle cria
+
+| Recurso | Nome no workspace | O que faz |
+|---|---|---|
+| Pipeline | `grid_intelligence` | Lakeflow Declarative Pipeline serverless: bronze, silver e gold a partir de `src/pipelines/grid_intelligence/transformations/` |
+| Job | `grid_intelligence_job` | Orquestra o pipeline e, depois dele, duas tasks de SQL: a máscara de dado pessoal (RN-10) e a metric view de DEC/FEC (RN-04) |
+
+O pipeline e o job são coisas diferentes: o pipeline só materializa tabelas. A máscara e a
+metric view não são datasets do pipeline, por isso vivem em tasks do job. **Rode sempre o job**,
+não o pipeline sozinho: um full refresh do pipeline derruba a máscara, e é o job que a reaplica.
+
 ## Setup
 
-Todo comando usa o perfil `grid_intelligence`.
+Todo comando usa o perfil `grid_intelligence`. Os passos 1 e 2 ficam fora do bundle e são
+feitos uma vez por workspace.
 
-### 1. Catálogos (fora do bundle)
+### 1. Catálogos
 
 O catálogo é recurso de conta: o bundle não o cria. Crie por SQL (com Default Storage,
 `databricks catalogs create` falha pedindo `storage_root`):
@@ -35,14 +47,62 @@ databricks grants update CATALOG grid_dev \
   --profile grid_intelligence
 ```
 
-### 2. Schemas e volume (bundle)
+### 2. Service principal do pipeline
+
+**Por que existe.** A RN-10 põe uma column mask em `bronze.chamados`: quem não é do grupo
+`atendimento` lê `[RESTRITO]`. Só que o pipeline também lê essa tabela para anonimizar as
+transcrições na silver (RN-09). Se ele rodasse como o seu usuário, leria `[RESTRITO]` e a silver
+perderia todo o texto. Por isso o pipeline roda como um service principal, e a máscara libera
+essa identidade além do grupo `atendimento`. Você continua vendo `[RESTRITO]`.
+
+**a) Criar o service principal** e anotar o `applicationId` que volta:
 
 ```bash
-databricks bundle validate --profile grid_intelligence
+databricks service-principals create --display-name grid-intelligence-pipeline \
+  --profile grid_intelligence
+```
+
+**b) Dar a ele acesso aos dois catálogos** (repita para `grid_intelligence`):
+
+```bash
+databricks grants update CATALOG grid_dev \
+  --json '{"changes":[{"principal":"APPLICATION-ID","add":["ALL_PRIVILEGES"]}]}' \
+  --profile grid_intelligence
+```
+
+**c) Dar ao seu usuário o papel `Use` sobre o service principal.** Sem isso o deploy falha com
+`must have 'servicePrincipal.user' role on the service principal`. Ter `Manage` não basta.
+Pela interface:
+
+> Configurações → Administrador do workspace → Identidade e acesso → Entidades de serviço
+> (Gerenciar) → `grid-intelligence-pipeline` → aba Permissões → Conceder acesso →
+> seu usuário com a permissão **Use** → Salvar.
+
+A mudança pode levar alguns minutos para valer.
+
+**d) Apontar o bundle para ele**, na variável `pipeline_run_as` do [databricks.yml](databricks.yml):
+
+```yaml
+pipeline_run_as:
+  default: APPLICATION-ID
+```
+
+O resto é declarado no bundle, sem passo manual:
+- **Pipeline:** roda como o service principal (`run_as`).
+- **Pasta do deploy:** o service principal recebe permissão de leitura nela (`permissions`, nível
+  `CAN_VIEW`). Sem isso o pipeline falha com `NO_TABLES_IN_PIPELINE`, porque não enxerga os
+  arquivos SQL.
+- **Máscara:** o job passa o id do service principal para a função, pelo parâmetro
+  `leitor_pipeline`.
+
+### 3. Deploy
+
+```bash
+databricks bundle validate --strict --profile grid_intelligence
 databricks bundle deploy -t dev --profile grid_intelligence
 ```
 
-### 3. Dados
+### 4. Dados
 
 Uma pasta por base, com um Parquet dentro, a partir da pasta local `landing/`:
 
@@ -51,7 +111,22 @@ databricks fs cp -r landing dbfs:/Volumes/grid_dev/raw/landing \
   --overwrite --profile grid_intelligence
 ```
 
-### Recomeçar do zero
+### 5. Rodar
+
+```bash
+databricks bundle run grid_intelligence_job -t dev --profile grid_intelligence
+```
+
+Depois de **regerar o dataset**, rode o pipeline com full refresh e depois o job, para
+reaplicar a máscara. As streaming tables da bronze são append-only, e sem full refresh as linhas
+dobram:
+
+```bash
+databricks bundle run grid_intelligence -t dev --full-refresh-all --profile grid_intelligence
+databricks bundle run grid_intelligence_job -t dev --profile grid_intelligence
+```
+
+## Recomeçar do zero
 
 > **⚠️ DESTRUTIVO.** `CASCADE` remove schemas, tabelas, volumes e os arquivos dentro deles, e
 > **não pede confirmação**. Não há como desfazer.
@@ -61,4 +136,10 @@ databricks experimental aitools tools query --profile grid_intelligence \
   "DROP CATALOG IF EXISTS grid_dev CASCADE"
 ```
 
-Depois, recrie o catálogo, refaça o grant e rode o deploy de novo.
+Depois:
+1. Recrie o catálogo.
+2. Refaça os grants, para o seu usuário **e** para o service principal (passo 2b).
+3. Rode o deploy e suba os dados de novo.
+
+O service principal e o papel `Use` não são afetados, porque pertencem ao workspace e não ao
+catálogo.

@@ -3,6 +3,10 @@ resources:
     grid_intelligence:
       name: grid_intelligence
       serverless: true
+      # Roda como service principal: e a unica identidade que a mascara da RN-10 deixa ler
+      # o texto original de bronze.chamados, para a silver poder anonimizar.
+      run_as:
+        service_principal_name: ${var.pipeline_run_as}
       catalog: ${var.catalog}
       schema: ${resources.schemas.bronze.name}
       root_path: ../src/pipelines/grid_intelligence
@@ -17,3 +21,6 @@ resources:
         schema_gold: ${resources.schemas.gold.name}
         volume_landing: /Volumes/${var.catalog}/${resources.schemas.raw.name}/${resources.volumes.landing.name}
         duracao_minima_interrupcao_min: "3"
+        # RN-06: queda da UC contra o proprio baseline, e faixa em que o conjunto e "estavel"
+        limiar_queda_uc_pct: "-30"
+        faixa_estabilidade_conjunto_pct: "10"

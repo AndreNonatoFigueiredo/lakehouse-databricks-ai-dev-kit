@@ -127,6 +127,21 @@ databricks bundle run grid_intelligence -t dev --full-refresh-all --profile grid
 databricks bundle run grid_intelligence_job -t dev --profile grid_intelligence
 ```
 
+### 6. Copiloto de operações (Genie space)
+
+Genie space ainda não é recurso de bundle. A definição fica versionada em
+[src/genie/copiloto_operacoes.json](src/genie/copiloto_operacoes.json), com `${catalogo}` como
+marcador, e o script troca o marcador, cria o space ou atualiza o que tiver o mesmo título:
+
+```bash
+python src/genie/aplicar_genie.py --catalogo grid_dev --warehouse 3cbd134387a57bb9
+```
+
+Para mudar o comportamento do agente, edite as instruções no JSON e rode o script de novo. Não
+edite pela interface, porque a mudança se perde no próximo `aplicar`. O agente lê só a gold
+(RN-13): a metric view de continuidade, `painel_operacional_dia`, `prioridade_inspecao_uc` e
+`saude_cliente`.
+
 ## Recomeçar do zero
 
 > **⚠️ DESTRUTIVO.** `CASCADE` remove schemas, tabelas, volumes e os arquivos dentro deles, e

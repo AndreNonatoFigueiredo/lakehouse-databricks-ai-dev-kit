@@ -2,7 +2,7 @@
   "datasets": [
     {
       "name": "ds_dia",
-      "displayName": "Operacao por dia (ultimos 90 dias)",
+      "displayName": "Operacao por dia",
       "queryLines": [
         "SELECT\n",
         "  dia,\n",
@@ -12,7 +12,6 @@
         "  sum(qtd_chamados_risco_saude)         AS qtd_chamados_risco_saude,\n",
         "  sum(ucs_prioridade_alta)              AS ucs_prioridade_alta\n",
         "FROM painel_operacional_dia\n",
-        "WHERE dia > (SELECT date_sub(max(dia), 90) FROM painel_operacional_dia)\n",
         "GROUP BY dia\n",
         "ORDER BY dia\n"
       ]
@@ -30,15 +29,14 @@
     },
     {
       "name": "ds_acao",
-      "displayName": "O que precisa de acao (ultimos 7 dias)",
+      "displayName": "Dias com acao recomendada",
       "queryLines": [
         "SELECT\n",
         "  dia, nome_conjunto, acao_recomendada, qtd_interrupcoes,\n",
         "  round(uc_horas_interrompidas, 1) AS uc_horas_interrompidas,\n",
         "  qtd_chamados, qtd_chamados_risco_saude, qtd_mencoes_ouvidoria, ucs_prioridade_alta\n",
         "FROM painel_operacional_dia\n",
-        "WHERE dia > (SELECT date_sub(max(dia), 7) FROM painel_operacional_dia)\n",
-        "  AND acao_recomendada <> 'Sem acao pendente'\n",
+        "WHERE acao_recomendada <> 'Sem acao pendente'\n",
         "ORDER BY dia DESC, qtd_chamados_risco_saude DESC, qtd_mencoes_ouvidoria DESC, uc_horas_interrompidas DESC\n"
       ]
     },
@@ -90,31 +88,77 @@
             "name": "titulo-operacao",
             "multilineTextboxSpec": {
               "lines": [
-                "# Operacao do dia\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 1
-          }
-        },
-        {
-          "widget": {
-            "name": "subtitulo-operacao",
-            "multilineTextboxSpec": {
-              "lines": [
+                "## Operacao do dia\n",
                 "O que aconteceu na rede e no atendimento, e o que precisa de acao hoje. So interrupcoes de 3 minutos ou mais (RN-01).\n"
               ]
             }
           },
           "position": {
             "x": 0,
-            "y": 1,
-            "width": 12,
-            "height": 1
+            "y": 0,
+            "width": 8,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filtro-periodo",
+            "queries": [
+              {
+                "name": "q_dia",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "dia",
+                      "expression": "`dia`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_acao",
+                "query": {
+                  "datasetName": "ds_acao",
+                  "fields": [
+                    {
+                      "name": "dia",
+                      "expression": "`dia`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dia",
+                    "displayName": "Dia",
+                    "queryName": "q_dia"
+                  },
+                  {
+                    "fieldName": "dia",
+                    "displayName": "Dia",
+                    "queryName": "q_acao"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Periodo"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
           }
         },
         {
@@ -167,7 +211,7 @@
               "frame": {
                 "title": "Horas-UC sem fornecimento",
                 "showTitle": true,
-                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "description": "Valor do ultimo dia do periodo filtrado. A linha mostra o periodo inteiro.",
                 "showDescription": true
               }
             }
@@ -229,7 +273,7 @@
               "frame": {
                 "title": "Chamados",
                 "showTitle": true,
-                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "description": "Valor do ultimo dia do periodo filtrado. A linha mostra o periodo inteiro.",
                 "showDescription": true
               }
             }
@@ -291,7 +335,7 @@
               "frame": {
                 "title": "Chamados com risco a saude",
                 "showTitle": true,
-                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "description": "Valor do ultimo dia do periodo filtrado. A linha mostra o periodo inteiro.",
                 "showDescription": true
               }
             }
@@ -353,7 +397,7 @@
               "frame": {
                 "title": "UCs em prioridade alta de inspecao",
                 "showTitle": true,
-                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "description": "Valor do ultimo dia do periodo filtrado. A linha mostra o periodo inteiro.",
                 "showDescription": true
               }
             }
@@ -375,15 +419,15 @@
                   "datasetName": "ds_dia",
                   "fields": [
                     {
-                      "name": "daily(dia)",
-                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                      "name": "dia",
+                      "expression": "`dia`"
                     },
                     {
-                      "name": "sum(uc_horas_interrompidas)",
+                      "name": "horasUc",
                       "expression": "SUM(`uc_horas_interrompidas`)"
                     },
                     {
-                      "name": "sum(qtd_chamados)",
+                      "name": "chamados",
                       "expression": "SUM(`qtd_chamados`)"
                     }
                   ],
@@ -393,44 +437,31 @@
             ],
             "spec": {
               "version": 1,
-              "widgetType": "combo",
+              "widgetType": "custom-vega-viz",
+              "data": {
+                "queryName": "main_query"
+              },
               "encodings": {
-                "x": {
-                  "fieldName": "daily(dia)",
-                  "scale": {
-                    "type": "temporal"
+                "fields": [
+                  {
+                    "fieldName": "dia"
                   },
-                  "displayName": "Dia"
-                },
-                "y": {
-                  "scale": {
-                    "type": "quantitative"
+                  {
+                    "fieldName": "horasUc"
                   },
-                  "primary": {
-                    "fields": [
-                      {
-                        "fieldName": "sum(uc_horas_interrompidas)",
-                        "displayName": "Horas-UC interrompidas"
-                      }
-                    ]
-                  },
-                  "secondary": {
-                    "fields": [
-                      {
-                        "fieldName": "sum(qtd_chamados)",
-                        "displayName": "Chamados"
-                      }
-                    ]
+                  {
+                    "fieldName": "chamados"
                   }
-                },
-                "label": {
-                  "show": false
-                }
+                ]
+              },
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v6.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"x\": {\"field\": \"dia\", \"type\": \"temporal\", \"title\": \"Dia\"}}, \"layer\": [{\"mark\": {\"type\": \"bar\", \"color\": \"#1D4E89\"}, \"encoding\": {\"y\": {\"field\": \"horasUc\", \"type\": \"quantitative\", \"title\": \"Horas-UC interrompidas\", \"axis\": {\"titleColor\": \"#1D4E89\"}}, \"tooltip\": [{\"field\": \"dia\", \"type\": \"temporal\", \"title\": \"Dia\"}, {\"field\": \"horasUc\", \"type\": \"quantitative\", \"title\": \"Horas-UC\", \"format\": \",.1f\"}, {\"field\": \"chamados\", \"type\": \"quantitative\", \"title\": \"Chamados\"}]}}, {\"mark\": {\"type\": \"line\", \"color\": \"#EE8434\", \"strokeWidth\": 2}, \"encoding\": {\"y\": {\"field\": \"chamados\", \"type\": \"quantitative\", \"title\": \"Chamados\", \"axis\": {\"titleColor\": \"#EE8434\", \"orient\": \"right\"}}}}], \"resolve\": {\"scale\": {\"y\": \"independent\"}}}"
               },
               "frame": {
                 "title": "Rede x atendimento por dia",
                 "showTitle": true,
-                "description": "Barras: horas-UC sem energia. Linha: ligacoes recebidas. O pico de chamados acompanha a noite da cascata.",
+                "description": "Barras azuis: horas-UC sem energia (eixo esquerdo). Linha laranja: ligacoes recebidas (eixo direito). O pico de chamados acompanha a noite da cascata.",
                 "showDescription": true
               }
             }
@@ -599,7 +630,7 @@
                 ]
               },
               "frame": {
-                "title": "O que precisa de acao (ultimos 7 dias)",
+                "title": "O que precisa de acao, do dia mais recente para o mais antigo",
                 "showTitle": true,
                 "description": "Ordem de gravidade: gente em risco, cliente citando ouvidoria, impacto na rede, inspecao.",
                 "showDescription": true

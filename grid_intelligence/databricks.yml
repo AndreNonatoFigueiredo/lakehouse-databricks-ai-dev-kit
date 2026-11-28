@@ -37,12 +37,12 @@ variables:
 
 targets:
   dev:
-    # The default target uses 'mode: development' to create a development copy.
-    # - Deployed resources get prefixed with '[dev my_user_name]'
-    # - Any job schedules and triggers are paused by default.
-    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
-    mode: development
+    # Sem 'mode: development': ele prefixa todo nome com "[dev <usuario>]" e um
+    # name_prefix vazio nao desliga isso. O isolamento ja e feito pelo catalogo.
+    # Do modo de desenvolvimento so mantemos o que importa: agendamento pausado.
     default: true
+    presets:
+      trigger_pause_status: PAUSED
     workspace:
       host: https://dbc-2646986b-b8b3.cloud.databricks.com?w=7474650924434334
     variables:

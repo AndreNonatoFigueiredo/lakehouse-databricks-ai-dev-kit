@@ -31,6 +31,21 @@ adversarial test passing** · **0 catalog names hard-coded** across SQL, dashboa
 
 ---
 
+## Credits
+
+This project was built following the **Databricks course by
+[Jornada de Dados](https://suajornadadedados.com.br/)**. The use case, the PRD and business
+rules, the synthetic dataset (published as
+[release v1.0-dataset](https://github.com/AndreNonatoFigueiredo/lakehouse-databricks-ai-dev-kit/releases/tag/v1.0-dataset))
+and the eight build prompts in [`grid_intelligence/prompts/`](grid_intelligence/prompts/) come
+from the course material.
+
+The implementation in this repository, the engineering decisions, the debugging log and the
+Genie evaluation are the result of running that roadmap end to end with Claude Code and the
+Databricks AI Dev Kit.
+
+---
+
 ## Table of contents
 
 1. [Context in one paragraph](#1-context-in-one-paragraph)
@@ -438,9 +453,16 @@ grid_intelligence/
 Full guide, including one-off steps outside the bundle (catalogs, service principal, grants):
 [`grid_intelligence/README.md`](grid_intelligence/README.md) (Portuguese).
 
+The synthetic dataset (~19 MB zipped, one folder per base) is published as a release asset,
+outside the Git history:
+[**`landing.zip`** (release v1.0-dataset)](https://github.com/AndreNonatoFigueiredo/lakehouse-databricks-ai-dev-kit/releases/download/v1.0-dataset/landing.zip).
+
 ```bash
 databricks bundle validate --strict --profile grid_intelligence
 databricks bundle deploy -t dev --profile grid_intelligence
+
+curl -L -o landing.zip https://github.com/AndreNonatoFigueiredo/lakehouse-databricks-ai-dev-kit/releases/download/v1.0-dataset/landing.zip
+unzip landing.zip
 databricks fs cp -r landing dbfs:/Volumes/grid_dev/raw/landing --overwrite --profile grid_intelligence
 databricks bundle run grid_intelligence_job -t dev --profile grid_intelligence
 python src/genie/aplicar_genie.py --catalogo grid_dev --warehouse <WAREHOUSE_ID>

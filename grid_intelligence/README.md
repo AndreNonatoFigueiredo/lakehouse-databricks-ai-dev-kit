@@ -105,9 +105,13 @@ databricks bundle deploy -t dev --profile grid_intelligence
 
 ### 4. Dados
 
-Uma pasta por base, com um Parquet dentro, a partir da pasta local `landing/`:
+O dataset sintético (material do curso da Jornada de Dados) fica fora do Git, como anexo da
+[release v1.0-dataset](https://github.com/AndreNonatoFigueiredo/lakehouse-databricks-ai-dev-kit/releases/tag/v1.0-dataset):
+um `landing.zip` com uma pasta por base e um Parquet em cada uma.
 
 ```bash
+curl -L -o landing.zip https://github.com/AndreNonatoFigueiredo/lakehouse-databricks-ai-dev-kit/releases/download/v1.0-dataset/landing.zip
+unzip landing.zip
 databricks fs cp -r landing dbfs:/Volumes/grid_dev/raw/landing \
   --overwrite --profile grid_intelligence
 ```

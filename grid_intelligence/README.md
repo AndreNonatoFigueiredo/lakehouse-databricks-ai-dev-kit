@@ -16,6 +16,7 @@ Schemas em ambos: `raw` (com o volume `landing`), `bronze`, `silver`, `gold`.
 |---|---|---|
 | Pipeline | `grid_intelligence` | Lakeflow Declarative Pipeline serverless: bronze, silver e gold a partir de `src/pipelines/grid_intelligence/transformations/` |
 | Job | `grid_intelligence_job` | Orquestra o pipeline e, depois dele, duas tasks de SQL: a máscara de dado pessoal (RN-10) e a metric view de DEC/FEC (RN-04) |
+| Dashboard | `Grid Intelligence - Operacao e perdas` | Painel AI/BI sobre a gold, em duas páginas: operação do dia e perdas não técnicas e clientes. O DEC vem da metric view. JSON em `src/dashboards/` |
 
 O pipeline e o job são coisas diferentes: o pipeline só materializa tabelas. A máscara e a
 metric view não são datasets do pipeline, por isso vivem em tasks do job. **Rode sempre o job**,

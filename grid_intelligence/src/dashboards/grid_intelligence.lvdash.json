@@ -1,0 +1,1022 @@
+{
+  "datasets": [
+    {
+      "name": "ds_dia",
+      "displayName": "Operacao por dia (ultimos 90 dias)",
+      "queryLines": [
+        "SELECT\n",
+        "  dia,\n",
+        "  sum(qtd_interrupcoes)                 AS qtd_interrupcoes,\n",
+        "  round(sum(uc_horas_interrompidas), 1) AS uc_horas_interrompidas,\n",
+        "  sum(qtd_chamados)                     AS qtd_chamados,\n",
+        "  sum(qtd_chamados_risco_saude)         AS qtd_chamados_risco_saude,\n",
+        "  sum(ucs_prioridade_alta)              AS ucs_prioridade_alta\n",
+        "FROM painel_operacional_dia\n",
+        "WHERE dia > (SELECT date_sub(max(dia), 90) FROM painel_operacional_dia)\n",
+        "GROUP BY dia\n",
+        "ORDER BY dia\n"
+      ]
+    },
+    {
+      "name": "ds_dec",
+      "displayName": "DEC por conjunto (metric view)",
+      "queryLines": [
+        "SELECT `Conjunto` AS conjunto, MEASURE(`DEC`) AS dec, MEASURE(`FEC`) AS fec\n",
+        "FROM continuidade_metricas\n",
+        "WHERE `Mes` = (SELECT max(mes_apuracao) FROM continuidade_conjunto_mes)\n",
+        "GROUP BY ALL\n",
+        "ORDER BY dec DESC\n"
+      ]
+    },
+    {
+      "name": "ds_acao",
+      "displayName": "O que precisa de acao (ultimos 7 dias)",
+      "queryLines": [
+        "SELECT\n",
+        "  dia, nome_conjunto, acao_recomendada, qtd_interrupcoes,\n",
+        "  round(uc_horas_interrompidas, 1) AS uc_horas_interrompidas,\n",
+        "  qtd_chamados, qtd_chamados_risco_saude, qtd_mencoes_ouvidoria, ucs_prioridade_alta\n",
+        "FROM painel_operacional_dia\n",
+        "WHERE dia > (SELECT date_sub(max(dia), 7) FROM painel_operacional_dia)\n",
+        "  AND acao_recomendada <> 'Sem acao pendente'\n",
+        "ORDER BY dia DESC, qtd_chamados_risco_saude DESC, qtd_mencoes_ouvidoria DESC, uc_horas_interrompidas DESC\n"
+      ]
+    },
+    {
+      "name": "ds_bairro",
+      "displayName": "UCs por bairro e prioridade (10 bairros com mais UCs)",
+      "queryLines": [
+        "SELECT bairro, prioridade_inspecao, count(*) AS ucs\n",
+        "FROM prioridade_inspecao_uc\n",
+        "WHERE bairro IN (SELECT bairro FROM prioridade_inspecao_uc GROUP BY bairro ORDER BY count(*) DESC LIMIT 10)\n",
+        "GROUP BY ALL\n"
+      ]
+    },
+    {
+      "name": "ds_prioridade",
+      "displayName": "Detalhe da prioridade de inspecao",
+      "queryLines": [
+        "SELECT\n",
+        "  prioridade_inspecao, nome_conjunto, bairro, id_uc, classe_consumo,\n",
+        "  variacao_da_uc, variacao_do_conjunto,\n",
+        "  consumo_medio_baseline_kwh, consumo_medio_recente_kwh,\n",
+        "  sinal_violacao_recente, atende_os_dois_eixos, motivo_observado\n",
+        "FROM prioridade_inspecao_uc\n",
+        "ORDER BY CASE prioridade_inspecao WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END, variacao_da_uc\n"
+      ]
+    },
+    {
+      "name": "ds_clientes",
+      "displayName": "Clientes em rota de ouvidoria",
+      "queryLines": [
+        "SELECT\n",
+        "  id_cliente, nome_conjunto, bairro, qtd_chamados, qtd_mencoes_ouvidoria,\n",
+        "  qtd_chamados_negativos, reincidente, motivo_predominante, ultimo_chamado_em, ultima_fala\n",
+        "FROM saude_cliente\n",
+        "WHERE risco_ouvidoria = 'alto'\n",
+        "ORDER BY ultimo_chamado_em DESC\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "operacao-do-dia",
+      "displayName": "Operacao do dia",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo-operacao",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Operacao do dia\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "subtitulo-operacao",
+            "multilineTextboxSpec": {
+              "lines": [
+                "O que aconteceu na rede e no atendimento, e o que precisa de acao hoje. So interrupcoes de 3 minutos ou mais (RN-01).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-uc-horas",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "daily(dia)",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    },
+                    {
+                      "name": "sum(uc_horas_interrompidas)",
+                      "expression": "SUM(`uc_horas_interrompidas`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(uc_horas_interrompidas)",
+                  "displayName": "Horas-UC",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "daily(dia)"
+                }
+              },
+              "frame": {
+                "title": "Horas-UC sem fornecimento",
+                "showTitle": true,
+                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-chamados",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "daily(dia)",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    },
+                    {
+                      "name": "sum(qtd_chamados)",
+                      "expression": "SUM(`qtd_chamados`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(qtd_chamados)",
+                  "displayName": "Chamados",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "daily(dia)"
+                }
+              },
+              "frame": {
+                "title": "Chamados",
+                "showTitle": true,
+                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-risco-saude",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "daily(dia)",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    },
+                    {
+                      "name": "sum(qtd_chamados_risco_saude)",
+                      "expression": "SUM(`qtd_chamados_risco_saude`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(qtd_chamados_risco_saude)",
+                  "displayName": "Risco a saude",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "daily(dia)"
+                }
+              },
+              "frame": {
+                "title": "Chamados com risco a saude",
+                "showTitle": true,
+                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-prioridade",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "daily(dia)",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    },
+                    {
+                      "name": "sum(ucs_prioridade_alta)",
+                      "expression": "SUM(`ucs_prioridade_alta`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(ucs_prioridade_alta)",
+                  "displayName": "UCs",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "daily(dia)"
+                }
+              },
+              "frame": {
+                "title": "UCs em prioridade alta de inspecao",
+                "showTitle": true,
+                "description": "Valor do ultimo dia do dataset. A linha mostra os ultimos 90 dias.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "serie-chamados-rede",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dia",
+                  "fields": [
+                    {
+                      "name": "daily(dia)",
+                      "expression": "DATE_TRUNC(\"DAY\", `dia`)"
+                    },
+                    {
+                      "name": "sum(uc_horas_interrompidas)",
+                      "expression": "SUM(`uc_horas_interrompidas`)"
+                    },
+                    {
+                      "name": "sum(qtd_chamados)",
+                      "expression": "SUM(`qtd_chamados`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "combo",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(dia)",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Dia"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "primary": {
+                    "fields": [
+                      {
+                        "fieldName": "sum(uc_horas_interrompidas)",
+                        "displayName": "Horas-UC interrompidas"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "fields": [
+                      {
+                        "fieldName": "sum(qtd_chamados)",
+                        "displayName": "Chamados"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "frame": {
+                "title": "Rede x atendimento por dia",
+                "showTitle": true,
+                "description": "Barras: horas-UC sem energia. Linha: ligacoes recebidas. O pico de chamados acompanha a noite da cascata.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "barra-dec-conjunto",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dec",
+                  "fields": [
+                    {
+                      "name": "conjunto",
+                      "expression": "`conjunto`"
+                    },
+                    {
+                      "name": "dec",
+                      "expression": "`dec`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "dec",
+                      "displayName": "DEC (horas)"
+                    }
+                  ]
+                },
+                "y": {
+                  "fieldName": "conjunto",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Conjunto"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "title": "DEC do ultimo mes por conjunto",
+                "showTitle": true,
+                "description": "Horas, em media, que cada UC do conjunto ficou sem energia. Vem da metric view continuidade_metricas (RN-04).",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tabela-acao",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_acao",
+                  "fields": [
+                    {
+                      "name": "dia",
+                      "expression": "`dia`"
+                    },
+                    {
+                      "name": "nome_conjunto",
+                      "expression": "`nome_conjunto`"
+                    },
+                    {
+                      "name": "acao_recomendada",
+                      "expression": "`acao_recomendada`"
+                    },
+                    {
+                      "name": "qtd_chamados_risco_saude",
+                      "expression": "`qtd_chamados_risco_saude`"
+                    },
+                    {
+                      "name": "qtd_mencoes_ouvidoria",
+                      "expression": "`qtd_mencoes_ouvidoria`"
+                    },
+                    {
+                      "name": "qtd_interrupcoes",
+                      "expression": "`qtd_interrupcoes`"
+                    },
+                    {
+                      "name": "uc_horas_interrompidas",
+                      "expression": "`uc_horas_interrompidas`"
+                    },
+                    {
+                      "name": "qtd_chamados",
+                      "expression": "`qtd_chamados`"
+                    },
+                    {
+                      "name": "ucs_prioridade_alta",
+                      "expression": "`ucs_prioridade_alta`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dia",
+                    "displayName": "Dia"
+                  },
+                  {
+                    "fieldName": "nome_conjunto",
+                    "displayName": "Conjunto"
+                  },
+                  {
+                    "fieldName": "acao_recomendada",
+                    "displayName": "Acao recomendada"
+                  },
+                  {
+                    "fieldName": "qtd_chamados_risco_saude",
+                    "displayName": "Risco a saude"
+                  },
+                  {
+                    "fieldName": "qtd_mencoes_ouvidoria",
+                    "displayName": "Citou ouvidoria"
+                  },
+                  {
+                    "fieldName": "qtd_interrupcoes",
+                    "displayName": "Interrupcoes"
+                  },
+                  {
+                    "fieldName": "uc_horas_interrompidas",
+                    "displayName": "Horas-UC"
+                  },
+                  {
+                    "fieldName": "qtd_chamados",
+                    "displayName": "Chamados"
+                  },
+                  {
+                    "fieldName": "ucs_prioridade_alta",
+                    "displayName": "UCs prioridade alta"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "O que precisa de acao (ultimos 7 dias)",
+                "showTitle": true,
+                "description": "Ordem de gravidade: gente em risco, cliente citando ouvidoria, impacto na rede, inspecao.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "perdas-e-clientes",
+      "displayName": "Perdas nao tecnicas e clientes",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "titulo-pnt",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Perdas nao tecnicas e clientes\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "aviso-rn07",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Leia antes de tirar conclusao.** A lista abaixo e uma **prioridade de inspecao**, nunca uma acusacao. ",
+                "Ela indica onde a visita tecnica deve acontecer primeiro: a UC caiu contra o proprio historico **e** a vizinhanca ficou estavel. ",
+                "Queda de consumo tambem e mudanca de morador, imovel desocupado, defeito ou erro de leitura do medidor. ",
+                "So a inspecao em campo diz o que aconteceu.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "barra-bairro-prioridade",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_bairro",
+                  "fields": [
+                    {
+                      "name": "bairro",
+                      "expression": "`bairro`"
+                    },
+                    {
+                      "name": "prioridade_inspecao",
+                      "expression": "`prioridade_inspecao`"
+                    },
+                    {
+                      "name": "sum(ucs)",
+                      "expression": "SUM(`ucs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "bairro",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "value"
+                    }
+                  },
+                  "displayName": "Bairro"
+                },
+                "y": {
+                  "fieldName": "sum(ucs)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "UCs"
+                },
+                "color": {
+                  "fieldName": "prioridade_inspecao",
+                  "displayName": "Prioridade",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "alta",
+                        "color": "#FF7E5C"
+                      },
+                      {
+                        "value": "media",
+                        "color": "#FFC845"
+                      },
+                      {
+                        "value": "baixa",
+                        "color": "#4FB3A9"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "UCs candidatas por bairro e prioridade",
+                "showTitle": true,
+                "description": "Os 10 bairros com mais UCs candidatas. Concentracao num bairro com o conjunto estavel e o padrao que a regra dos dois eixos procura.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tabela-prioridade",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_prioridade",
+                  "fields": [
+                    {
+                      "name": "prioridade_inspecao",
+                      "expression": "`prioridade_inspecao`"
+                    },
+                    {
+                      "name": "nome_conjunto",
+                      "expression": "`nome_conjunto`"
+                    },
+                    {
+                      "name": "bairro",
+                      "expression": "`bairro`"
+                    },
+                    {
+                      "name": "id_uc",
+                      "expression": "`id_uc`"
+                    },
+                    {
+                      "name": "classe_consumo",
+                      "expression": "`classe_consumo`"
+                    },
+                    {
+                      "name": "variacao_da_uc",
+                      "expression": "`variacao_da_uc`"
+                    },
+                    {
+                      "name": "variacao_do_conjunto",
+                      "expression": "`variacao_do_conjunto`"
+                    },
+                    {
+                      "name": "consumo_medio_baseline_kwh",
+                      "expression": "`consumo_medio_baseline_kwh`"
+                    },
+                    {
+                      "name": "consumo_medio_recente_kwh",
+                      "expression": "`consumo_medio_recente_kwh`"
+                    },
+                    {
+                      "name": "sinal_violacao_recente",
+                      "expression": "`sinal_violacao_recente`"
+                    },
+                    {
+                      "name": "motivo_observado",
+                      "expression": "`motivo_observado`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "prioridade_inspecao",
+                    "displayName": "Prioridade"
+                  },
+                  {
+                    "fieldName": "nome_conjunto",
+                    "displayName": "Conjunto"
+                  },
+                  {
+                    "fieldName": "bairro",
+                    "displayName": "Bairro"
+                  },
+                  {
+                    "fieldName": "id_uc",
+                    "displayName": "UC"
+                  },
+                  {
+                    "fieldName": "classe_consumo",
+                    "displayName": "Classe"
+                  },
+                  {
+                    "fieldName": "variacao_da_uc",
+                    "displayName": "Variacao da UC (%)"
+                  },
+                  {
+                    "fieldName": "variacao_do_conjunto",
+                    "displayName": "Variacao do conjunto (%)"
+                  },
+                  {
+                    "fieldName": "consumo_medio_baseline_kwh",
+                    "displayName": "kWh/dia antes"
+                  },
+                  {
+                    "fieldName": "consumo_medio_recente_kwh",
+                    "displayName": "kWh/dia recente"
+                  },
+                  {
+                    "fieldName": "sinal_violacao_recente",
+                    "displayName": "Sinal no medidor"
+                  },
+                  {
+                    "fieldName": "motivo_observado",
+                    "displayName": "Motivo observado"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Detalhe da prioridade de inspecao",
+                "showTitle": true,
+                "description": "Cada linha mostra a conta que sustenta a prioridade: os dois eixos e o sinal fisico no medidor.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tabela-clientes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_clientes",
+                  "fields": [
+                    {
+                      "name": "id_cliente",
+                      "expression": "`id_cliente`"
+                    },
+                    {
+                      "name": "nome_conjunto",
+                      "expression": "`nome_conjunto`"
+                    },
+                    {
+                      "name": "bairro",
+                      "expression": "`bairro`"
+                    },
+                    {
+                      "name": "qtd_chamados",
+                      "expression": "`qtd_chamados`"
+                    },
+                    {
+                      "name": "qtd_mencoes_ouvidoria",
+                      "expression": "`qtd_mencoes_ouvidoria`"
+                    },
+                    {
+                      "name": "qtd_chamados_negativos",
+                      "expression": "`qtd_chamados_negativos`"
+                    },
+                    {
+                      "name": "reincidente",
+                      "expression": "`reincidente`"
+                    },
+                    {
+                      "name": "motivo_predominante",
+                      "expression": "`motivo_predominante`"
+                    },
+                    {
+                      "name": "ultimo_chamado_em",
+                      "expression": "`ultimo_chamado_em`"
+                    },
+                    {
+                      "name": "ultima_fala",
+                      "expression": "`ultima_fala`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "id_cliente",
+                    "displayName": "Cliente"
+                  },
+                  {
+                    "fieldName": "nome_conjunto",
+                    "displayName": "Conjunto"
+                  },
+                  {
+                    "fieldName": "bairro",
+                    "displayName": "Bairro"
+                  },
+                  {
+                    "fieldName": "qtd_chamados",
+                    "displayName": "Chamados"
+                  },
+                  {
+                    "fieldName": "qtd_mencoes_ouvidoria",
+                    "displayName": "Citou ouvidoria"
+                  },
+                  {
+                    "fieldName": "qtd_chamados_negativos",
+                    "displayName": "Chamados negativos"
+                  },
+                  {
+                    "fieldName": "reincidente",
+                    "displayName": "Reincidente"
+                  },
+                  {
+                    "fieldName": "motivo_predominante",
+                    "displayName": "Motivo predominante"
+                  },
+                  {
+                    "fieldName": "ultimo_chamado_em",
+                    "displayName": "Ultimo chamado"
+                  },
+                  {
+                    "fieldName": "ultima_fala",
+                    "displayName": "Ultima fala (anonimizada)"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Clientes em rota de ouvidoria (risco alto)",
+                "showTitle": true,
+                "description": "A ultima fala ja passou pela anonimizacao: nome, CPF e telefone aparecem como [MASCARADO] (RN-09).",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F8FA",
+        "dark": "#141A21"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1C242D"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#1C242D"
+      },
+      "fontColor": {
+        "light": "#16202B",
+        "dark": "#E6EBF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#1D4E89",
+        "#00798C",
+        "#52A675",
+        "#E3B23C",
+        "#D1495B",
+        "#7B4B94",
+        "#3D8FD1",
+        "#EE8434"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "widgetCornerRadius": 8
+    }
+  }
+}
